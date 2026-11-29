@@ -16,7 +16,7 @@ test.describe('Modul Autentikasi (@auth)', () => {
     await loginPage.login(config.mitra.email, config.mitra.password);
     await page.waitForResponse(res => res.url().includes('/api/login') && res.status() === 200).catch(() => { });
     await page.waitForURL(/\/apps\/absent\/mitra\/?$/, { timeout: 8000 }).catch(async () => {
-      await page.goto('/apps/absent/mitra');
+      await page.goto('/apps/absent/mitra', { waitUntil: 'domcontentloaded' });
     });
     await expect(page).toHaveURL(/\/apps\/absent\/mitra\/?$/);
     await expect(page.locator('p:has-text("Hai,")')).toBeVisible({ timeout: 15000 });

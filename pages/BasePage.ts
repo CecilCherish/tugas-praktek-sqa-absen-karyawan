@@ -20,7 +20,9 @@ export class BasePage {
   }
 
   async goto(path: string = '/') {
-    await this.page.goto(path);
+    // `load` bisa tertahan resource eksternal (analytics/gambar); form sudah
+    // tersedia setelah DOM siap, sehingga gunakan domcontentloaded.
+    await this.page.goto(path, { waitUntil: 'domcontentloaded' });
   }
 
   async waitForUrl(urlOrRegex: string | RegExp) {

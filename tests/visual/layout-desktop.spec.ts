@@ -1,13 +1,15 @@
 import { test, expect } from '../../fixtures';
+import { LoginPage } from '../../pages';
 
 test.describe('Non-Fungsional: Layout Desktop Column & Visual (@regression, @visual)', () => {
 
-  test('TC-NF-UI-001: Verifikasi tampilan antarmuka web pada desktop termuat dalam layout kolom sempit terpusat (mobile mirroring) @regression @visual', async ({ loginPage, page }) => {
+  test('TC-NF-UI-001: Verifikasi tampilan antarmuka web pada desktop termuat dalam layout kolom sempit terpusat (mobile mirroring) @regression @visual', async ({ anonymousPage }) => {
+    const loginPage = new LoginPage(anonymousPage);
     await loginPage.goto();
-    await page.setViewportSize({ width: 1280, height: 720 });
+    await anonymousPage.setViewportSize({ width: 1280, height: 720 });
 
     // Periksa kontainer konten utama
-    const containerMetrics = await page.evaluate(() => {
+    const containerMetrics = await anonymousPage.evaluate(() => {
       const form = document.querySelector('form');
       if (!form) return null;
       const rect = form.getBoundingClientRect();
@@ -31,7 +33,8 @@ test.describe('Non-Fungsional: Layout Desktop Column & Visual (@regression, @vis
     expect(containerMetrics!.isCentered).toBe(true);
   });
 
-  test('TC-NF-UI-002: Verifikasi stabilitas kontainer layout saat jendela browser diubah ukurannya (resizing) @regression @visual', async ({ loginPage, page }) => {
+  test('TC-NF-UI-002: Verifikasi stabilitas kontainer layout saat jendela browser diubah ukurannya (resizing) @regression @visual', async ({ anonymousPage }) => {
+    const loginPage = new LoginPage(anonymousPage);
     await loginPage.goto();
 
     const viewports = [
@@ -41,53 +44,52 @@ test.describe('Non-Fungsional: Layout Desktop Column & Visual (@regression, @vis
     ];
 
     for (const vp of viewports) {
-      await page.setViewportSize(vp);
-      await page.waitForTimeout(500);
+      await anonymousPage.setViewportSize(vp);
 
-      const hasHorizontalScroll = await page.evaluate(() => {
-        return document.documentElement.scrollWidth > document.documentElement.clientWidth;
-      });
+      // Kontainer tidak boleh overflow horizontal dan tetap terpusat.
+      await expect.poll(async () => {
+        return await anonymousPage.evaluate(() => {
+          const hasHorizontalScroll = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+          if (hasHorizontalScroll) return false;
 
-      // Kontainer tidak boleh overflow secara horizontal
-      expect(hasHorizontalScroll).toBe(false);
-
-      // Form tetap berada di tengah layar
-      const isCentered = await page.evaluate(() => {
-        const form = document.querySelector('form');
-        if (!form) return false;
-        const rect = form.getBoundingClientRect();
-        return Math.abs(rect.left - (window.innerWidth - rect.right)) < 50;
-      });
-      expect(isCentered).toBe(true);
+          const form = document.querySelector('form');
+          if (!form) return false;
+          const rect = form.getBoundingClientRect();
+          return Math.abs(rect.left - (window.innerWidth - rect.right)) < 50;
+        });
+      }, { timeout: 5000 }).toBe(true);
     }
   });
 
   test('TC-NF-UI-003: Verifikasi perilaku halaman saat digulir vertikal tanpa adanya scroll horizontal yang tidak diinginkan @regression @visual', async ({ authenticatedPkwtPage }) => {
-    await authenticatedPkwtPage.goto('/apps/absent');
+    await authenticatedPkwtPage.goto('/apps/absent', { waitUntil: 'domcontentloaded' });
     await authenticatedPkwtPage.waitForURL(/\/apps\/absent\/?$/);
-    await authenticatedPkwtPage.waitForTimeout(1000);
 
     // Gulir ke bawah secara bertahap
     await authenticatedPkwtPage.evaluate(() => window.scrollTo(0, document.body.scrollHeight / 2));
-    await authenticatedPkwtPage.waitForTimeout(500);
+    await expect.poll(async () => {
+      return await authenticatedPkwtPage.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      );
+    }, { timeout: 5000 }).toBe(true);
+
     await authenticatedPkwtPage.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await authenticatedPkwtPage.waitForTimeout(500);
-
     // Verifikasi tidak ada horizontal scrollbar
-    const horizontalScrollExists = await authenticatedPkwtPage.evaluate(() => {
-      return document.documentElement.scrollWidth > document.documentElement.clientWidth;
-    });
-    expect(horizontalScrollExists).toBe(false);
+    await expect.poll(async () => {
+      return await authenticatedPkwtPage.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      );
+    }, { timeout: 5000 }).toBe(true);
 
-    // Gulir kembali ke atas
+    // Gulir kembali ke atas dan pastikan posisi kembali 0.
     await authenticatedPkwtPage.evaluate(() => window.scrollTo(0, 0));
-    await authenticatedPkwtPage.waitForTimeout(500);
-    const scrollY = await authenticatedPkwtPage.evaluate(() => window.scrollY);
-    expect(scrollY).toBe(0);
+    await expect.poll(async () => {
+      return await authenticatedPkwtPage.evaluate(() => window.scrollY);
+    }, { timeout: 5000 }).toBe(0);
   });
 
   test('TC-NF-UI-004: Verifikasi penanganan gambar broken aset foto profil menampilkan fallback teks alt atau logo placeholder @regression @visual', async ({ authenticatedPkwtPage }) => {
-    await authenticatedPkwtPage.goto('/apps/absent');
+    await authenticatedPkwtPage.goto('/apps/absent', { waitUntil: 'domcontentloaded' });
     await authenticatedPkwtPage.waitForURL(/\/apps\/absent\/?$/);
 
     // Temukan elemen avatar foto profil

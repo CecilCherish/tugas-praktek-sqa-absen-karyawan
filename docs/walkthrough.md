@@ -1,138 +1,158 @@
-# Walkthrough & Panduan Eksekusi Otomasi SIT Hadir Karyawan
+# Walkthrough & Panduan Teknis Automation SIT Hadir Karyawan
 
-Dokumen ini merupakan panduan komprehensif bagi engineer, QA lead, maupun stakeholder untuk memahami arsitektur framework pengujian, cakupan test case System Integration Testing (SIT), hasil eksekusi otomasi, serta sinkronisasi artefak pengujian pada aplikasi web **Hadir** (`https://magang.dikahadir.com`).
-
----
-
-## 1. Ringkasan Eksekutif & Deliverables
-
-Seluruh target pengujian untuk role **Karyawan PKWT** (`/apps/absent`) dan **Karyawan Mitra** (`/apps/absent/mitra`) telah diselesaikan secara menyeluruh tanpa mengorbankan integritas data maupun lembar kerja lainnya:
-
-| Komponen Deliverable | Lokasi File | Status | Keterangan |
-|---|---|---|---|
-| **Dokumen SIT Excel** | [DOKUMEN_SIT_MAGANG_DIKAHADIR_RAPI.xlsx](file:///c:/TUGASKKu/sqa-batch-31/absensi-dikahadir-app/docs/DOKUMEN_SIT_MAGANG_DIKAHADIR_RAPI.xlsx) | ✅ 100% Updated | 59 TC pada sheet `SIT - Aplikasi Karyawan` berstatus `Pass`. Sheet 1, 2, dan 4 terlindungi 100%. |
-| **Automation Suite** | [tests/](file:///c:/TUGASKKu/sqa-batch-31/absensi-dikahadir-app/tests) | ✅ 59/59 Passed | 8 spec files mencakup Auth, Security, PKWT, Mitra, & Visual Layout. |
-| **Laporan Eksekusi** | [execution-report.md](file:///c:/TUGASKKu/sqa-batch-31/absensi-dikahadir-app/docs/execution-report.md) | ✅ Tersedia | Ringkasan metrik eksekusi, performa suite, dan visual trace HTML. |
-| **Daftar Pertanyaan & Cacat** | [open-questions.md](file:///c:/TUGASKKu/sqa-batch-31/absensi-dikahadir-app/docs/open-questions.md) | ✅ Terdokumentasi | 8 pertanyaan bisnis dan 4 temuan defect/anomali UI & logika. |
+Dokumen ini menjelaskan arsitektur framework, cakupan test case, cara eksekusi, serta temuan teknis pada pengujian aplikasi web **Hadir** (`https://magang.dikahadir.com`).
 
 ---
 
-## 2. Arsitektur Framework & Struktur Folder
+## 1. Ringkasan Deliverables
 
-Framework dibangun menggunakan **Playwright Test** dengan **TypeScript** mengusung pola **Page Object Model (POM)** dan isolasi fixtures:
+| Komponen | Lokasi | Status |
+|---|---|---|
+| Dokumen SIT Excel | `docs/DOKUMEN_SIT_MAGANG_DIKAHADIR_RAPI.xlsx` | 59 TC pada sheet `SIT - Aplikasi Karyawan` |
+| Automation suite | `tests/` | 57/57 non-mutating passed, 2 mutating terpisah |
+| Setup sesi | `tests/setup/auth.setup.ts` | 2/2 passed |
+| Laporan eksekusi | `docs/execution-report.md` | Diperbarui 2026-11-29 |
+| Defect & pertanyaan | `docs/open-questions.md` | 8 pertanyaan bisnis + temuan baru |
+
+---
+
+## 2. Arsitektur Framework
+
+### 2.1 Alur eksekusi
+
+1. Project `setup` login PKWT dan Mitra sekali, menyimpan cookie ke `playwright/.auth/pkwt.json` dan `mitra.json`.
+2. Project test (`auth`, `pkwt`, `mitra`, `visual`, `mutating`) berjalan setelah `setup` (`dependencies`).
+3. Fixture membuat `BrowserContext` baru per test dengan `storageState` yang relevan:
+   - `authenticatedPkwtPage` → context PKWT + navigasi `/apps/absent`.
+   - `authenticatedMitraPage` → context Mitra + izin `geolocation`/`camera` + koordinat Jakarta.
+   - `geoDeniedMitraPage` → context Mitra tanpa izin.
+   - `anonymousPage` → context kosong untuk test halaman login.
+4. Test memakai POM (`pages/`) dan assertion berbasis event.
+5. `trace` direkam hanya pada retry pertama; screenshot/video saat gagal.
+
+### 2.2 Struktur folder
 
 ```
-absensi-dikahadir-app/
-├── docs/
-│   ├── DOKUMEN_SIT_MAGANG_DIKAHADIR_RAPI.xlsx  # Dokumen master SIT 4 sheets
-│   ├── execution-report.md                     # Laporan metrik eksekusi Playwright
-│   ├── open-questions.md                       # Daftar anomali, pertanyaan bisnis, & defect
-│   ├── exploration.md                          # Catatan eksplorasi teknis DOM aplikasi
-│   ├── plan.md & tasklist.md                   # Rencana kerja & pelacakan progres
-│   └── walkthrough.md                          # Panduan panduan teknis (file ini)
-├── fixtures/
-│   └── testFixtures.ts                         # Custom fixtures (auth PKWT, auth Mitra, geolocation mock)
+├── fixtures/testFixtures.ts      # POM fixtures, auth context, geo context, anonymousPage
 ├── pages/
-│   ├── BasePage.ts                             # Abstraksi dasar navigasi & manipulasi elemen
-│   ├── LoginPage.ts                            # POM Halaman Login & validasi alert
-│   ├── PkwtDashboardPage.ts                    # POM Dashboard PKWT, metrik, & drawer
-│   ├── MitraDashboardPage.ts                   # POM Dashboard Mitra, sapaan dinamis, & presensi
-│   ├── ResetPasswordPage.ts                    # POM Form Lupa Password
-│   ├── RegisterPage.ts                         # POM Form Registrasi
-│   └── index.ts                                # Barrel export untuk seluruh POM
+│   ├── BasePage.ts               # drawer, logout, alert
+│   ├── LoginPage.ts
+│   ├── PkwtDashboardPage.ts      # metrik, filter, menu
+│   ├── MitraDashboardPage.ts     # sapaan, laporan, getPresenceState()
+│   ├── ResetPasswordPage.ts
+│   ├── RegisterPage.ts
+│   └── index.ts
 ├── tests/
-│   ├── auth/
-│   │   ├── auth.spec.ts                        # 11 TC Autentikasi (TC-AUTH-001 s/d 011)
-│   │   └── security.spec.ts                    # 7 TC Keamanan & Route Guard (TC-SEC-001 s/d 007)
-│   ├── pkwt/
-│   │   ├── dashboard.spec.ts                   # 6 TC Dashboard PKWT (TC-PKWT-DSH-001 s/d 006)
-│   │   ├── navigation.spec.ts                  # 9 TC Navigasi Menu PKWT (TC-PKWT-NAV-001 s/d 009)
-│   │   └── submission-forms.spec.ts            # 5 TC Form Pengajuan PKWT (TC-PKWT-FRM-001 s/d 005)
-│   ├── mitra/
-│   │   ├── dashboard-greetings.spec.ts         # 11 TC Sapaan & Guard Mitra (TC-MITRA-DSH-001 s/d 011)
-│   │   └── presence-clock.spec.ts              # 6 TC Presensi & Geolokasi (TC-MITRA-CLK-001 s/d 006)
-│   └── visual/
-│       └── layout-desktop.spec.ts              # 4 TC Layout Mobile-Centric Desktop (TC-NF-UI-001 s/d 004)
-├── utils/
-│   ├── env.ts                                  # Pemuatan aman kredensial & environment variables
-│   └── helpers.ts                              # Helper formatting tanggal & sapaan waktu
-├── playwright.config.ts                        # Konfigurasi Chromium, reporting, timeout, & trace
-└── package.json                                # Dependensi dan NPM test scripts
+│   ├── setup/auth.setup.ts
+│   ├── auth/                     # auth.spec.ts + security.spec.ts
+│   ├── pkwt/                     # dashboard, navigation, submission-forms
+│   ├── mitra/                    # dashboard-greetings, presence-clock
+│   └── visual/                   # layout-desktop
+├── utils/env.ts                  # dotenv + normalisasi BASE_URL
+├── utils/helpers.ts              # setBrowserTime, waitForNetworkIdle
+├── playwright.config.ts
+└── package.json
 ```
+
+### 2.3 Konfigurasi penting
+
+| Opsi | Nilai | Alasan |
+|---|---|---|
+| `trace` | `on-first-retry` | Menghindari race `ENOENT` pada `browserContext.close` |
+| `retries` | 1 lokal / 2 CI | Retry untuk flaky jaringan |
+| `workers` | 2 lokal / 1 CI | Paralel terkendali pada server live |
+| Timeout test | 90 detik | Batas aman untuk server live |
+| `navigationTimeout` | 60 detik | Batas aman navigasi client-side |
+| `waitUntil` | `domcontentloaded` | Menghindari `load` tertahan resource eksternal |
+| `expect.timeout` | 15 detik | Assertion auto-retry |
 
 ---
 
-## 3. Panduan Eksekusi Pengujian
+## 3. Cakupan 59 Test Case
+
+| Modul | File | TC | Fokus |
+|---|---|---:|---|
+| Autentikasi | `tests/auth/auth.spec.ts` | 11 | Login valid/invalid, toggle password, reset, register, alert |
+| Keamanan | `tests/auth/security.spec.ts` | 7 | Route guard, cross-role, logout |
+| Dashboard PKWT | `tests/pkwt/dashboard.spec.ts` | 6 | Profil, 7 metrik, filter bulan/tahun, drawer |
+| Navigasi PKWT | `tests/pkwt/navigation.spec.ts` | 9 | 8 menu + tautan Selengkapnya |
+| Form PKWT | `tests/pkwt/submission-forms.spec.ts` | 5 | Validasi form kosong |
+| Dashboard Mitra | `tests/mitra/dashboard-greetings.spec.ts` | 11 | Sapaan + 6 boundary test |
+| Presensi Mitra | `tests/mitra/presence-clock.spec.ts` | 6 | Izin lokasi/kamera + state machine |
+| Layout | `tests/visual/layout-desktop.spec.ts` | 4 | Mobile-mirroring, resize, overflow, broken asset |
+
+**Total: 59 TC.** Dari jumlah tersebut, 2 TC (`TC-MITRA-CLK-003` dan `TC-MITRA-CLK-005`) bertag `@mutating` dan hanya berjalan lewat `npm run test:mutating`.
+
+---
+
+## 4. Panduan Eksekusi
 
 ### Prasyarat
-1. Node.js versi 18 atau lebih baru.
-2. File kredensial terkonfigurasi di `.env`:
-   ```env
-   BASE_URL=https://magang.dikahadir.com
-   EMAIL_PKWT=user_pkwt@example.com
-   PASSWORD_PKWT=password_pkwt
-   EMAIL_MITRA=user_mitra@example.com
-   PASSWORD_MITRA=password_mitra
-   ```
 
-### Perintah Eksekusi CLI
+- Node.js 18+
+- `.env` dengan `BASE_URL`, `PKWT_EMAIL`, `PKWT_PASSWORD`, `MITRA_EMAIL`, `MITRA_PASSWORD`
 
-| Perintah NPM | Deskripsi Eksekusi |
-|---|---|
-| `npm run test:smoke` | Menjalankan **4 skenario Smoke Testing** inti (`@smoke`) dalam ~6 detik. |
-| `npm run test:regression` | Menjalankan seluruh **59 skenario Regression Testing** (`@regression`). |
-| `npm run test:auth` | Menjalankan 18 skenario Autentikasi & Keamanan (`@auth`, `@security`). |
-| `npm run test:pkwt` | Menjalankan 20 skenario Dashboard & Form PKWT (`@pkwt`). |
-| `npm run test:mitra` | Menjalankan 17 skenario Dashboard, Sapaan & Presensi Mitra (`@mitra`). |
-| `npm run test:visual` | Menjalankan 4 skenario layout responsif desktop column (`@visual`). |
-| `npm run test:report` | Membuka laporan visual interaktif Playwright HTML di browser. |
+### Perintah
 
-*Opsi eksekusi spesifik:*
 ```bash
-# Menjalankan dengan UI interaktif Playwright
-npx playwright test --ui
-
-# Menjalankan suite tertentu dengan mode headed (browser terlihat)
-npx playwright test tests/auth/auth.spec.ts --headed
+npm test                    # 57 TC non-mutating + setup
+npm run test:smoke          # 4 TC smoke
+npm run test:regression     # seluruh non-mutating @regression
+npm run test:auth           # 18 TC
+npm run test:pkwt           # 20 TC
+npm run test:mitra          # 15 TC
+npm run test:visual         # 4 TC
+npm run test:mutating       # 2 TC serial (menulis data)
+npm run test:typecheck      # cek TypeScript
+npm run test:report         # HTML report
 ```
 
----
+Menyegarkan sesi:
 
-## 4. Rincian Cakupan 59 Skenario SIT
+```bash
+npx playwright test --project=setup
+```
 
-| Modul Pengujian | Tag | Total TC | Status | Fokus Validasi |
-|---|---|:---:|:---:|---|
-| **Autentikasi** | `@auth` | 11 | **Pass** | Login valid PKWT & Mitra, kredensial salah, validasi format email, password masking toggle, link lupa password & register, penutupan alert banner. |
-| **Keamanan & Guard** | `@security` | 7 | **Pass** | Proteksi direct URL akses tanpa login, isolasi session login, penolakan format password invalid, proteksi cross-role akses, proteksi XSS payload. |
-| **Dashboard PKWT** | `@pkwt`, `@dashboard` | 6 | **Pass** | Profil karyawan, nama & NIK, salam penutup, filter bulan/tahun, kalkulasi 7 ringkasan kehadiran (WFO, Leave, Sick, WFH, Overtime, Late, Early Leave). |
-| **Navigasi PKWT** | `@pkwt`, `@navigation` | 9 | **Pass** | Pembukaan drawer menu, navigasi 8 submenu (Absensi, Koreksi, Izin, Lembur, Cuti, Sakit, Download Report, Staff), dan konfirmasi dialog logout. |
-| **Form Pengajuan PKWT** | `@pkwt`, `@forms` | 5 | **Pass** | Validasi input required, datepicker, tombol ajukan, dan pembatalan form pada formulir Izin, Cuti, Lembur, dan Koreksi Jam Absensi. |
-| **Dashboard Mitra** | `@mitra`, `@dashboard` | 11 | **Pass** | Logika sapaan waktu dinamis (Pagi/Siang/Sore/Malam), card profil mitra, proteksi akses lintas role, deteksi penolakan izin lokasi browser. |
-| **Presensi & Jam Mitra** | `@mitra`, `@clock` | 6 | **Pass** | Jam digital real-time, state machine tombol presensi harian (Kegiatan Pagi -> Sore -> Selesai), presensi non-destruktif, penanganan geolokasi. |
-| **Non-Fungsional Layout** | `@visual`, `@layout` | 4 | **Pass** | Mobile-mirroring layout pada viewport desktop (max-width 480px, horizontal centering, zero horizontal overflow, rendering font responsif). |
+Jika `playwright/.auth/*.json` tidak ada, fixture akan gagal dengan pesan yang meminta menjalankan `--project=setup` (tidak ada fallback login diam-diam).
 
 ---
 
-## 5. Sinkronisasi Dokumen Master Excel
+## 5. Prinsip Keandalan yang Diterapkan
 
-Dokumen master Excel [DOKUMEN_SIT_MAGANG_DIKAHADIR_RAPI.xlsx](file:///c:/TUGASKKu/sqa-batch-31/absensi-dikahadir-app/docs/DOKUMEN_SIT_MAGANG_DIKAHADIR_RAPI.xlsx) telah disinkronkan secara presisi menggunakan integrasi native Excel COM:
-1. **Sheet `SIT - Aplikasi Karyawan`**:
-   - Kolom J (`Actual Result`): Terisi teks hasil pengamatan aktual yang selaras dengan automated assertions.
-   - Kolom K (`Status`): Terisi nilai `Pass` dengan styling badge hijau standar (Fill `#E6F4EA`, Font Bold Hijau `#137333`).
-2. **Sheet `Summary Dashboard`**:
-   - Rumus dinamis pada Cell `G12` (`=COUNTIF('SIT - Dashboard Admin'!K2:K200, "Pass") + COUNTIF('SIT - Aplikasi Karyawan'!K2:K200, "Pass")`) secara otomatis merefleksikan penambahan **59 Passed Test Cases**.
-3. **Integritas Sheet Lain**:
-   - Sheet `Summary Dashboard`, `SIT - Dashboard Admin`, dan `Role & Permission Matrix` terbukti 100% utuh tanpa modifikasi maupun kerusakan formula.
+1. **`storageState`** — login hanya 2× per run.
+2. **Tanpa `waitForTimeout`** di `tests/` — seluruh penantian berbasis kondisi.
+3. **Assertion dinamis**:
+   - `TC-PKWT-DSH-002`: nilai metrik divalidasi sebagai integer 0..31 setelah filter Oktober, bukan angka absolut.
+   - `TC-PKWT-DSH-006`: total hari kehadiran tidak boleh melebihi jumlah hari bulan berjalan.
+   - `getMetricValue()` melempar error jika ikon metrik tidak ditemukan (mencegah false pass "0").
+4. **State presensi eksplisit** — `MitraDashboardPage.getPresenceState()` mengembalikan `morning`/`evening`/`done`/`unknown`. Test memakai `test.skip` dengan alasan bila precondition tidak terpenuhi; `unknown` selalu gagal.
+5. **Test destruktif terpisah** — `@mutating` hanya di project serial, tidak ikut smoke/regression.
 
 ---
 
-## 6. Temuan Defect & Rekomendasi Bisnis
+## 6. Temuan Defect & Catatan
 
-Selama pelaksanaan pengujian SIT dan automasi, teridentifikasi sejumlah catatan bisnis dan anomali tampilan (lengkap di [open-questions.md](file:///c:/TUGASKKu/sqa-batch-31/absensi-dikahadir-app/docs/open-questions.md)):
-1. **Defect Logika Sapaan Waktu Mitra (TC-MITRA-DSH-005)**:
-   - *Spesifikasi*: "Good Morning" seharusnya berlaku pukul 00:00 - 11:59.
-   - *Implementasi*: Kode aplikasi menetapkan "Good Night" dari pukul 20:00 hingga 02:59, sehingga pukul 00:00 - 02:59 menampilkan "Good Night", bukan "Good Morning".
-2. **Zero Height Typography pada Dashboard PKWT (TC-PKWT-DSH-001)**:
-   - Teks "Have a nice day !" terpasang di DOM namun memiliki styling computed height `0px`, memerlukan penanganan assertions `toBeAttached()`. Direkomendasikan pembersihan CSS layout pada sisi frontend.
-3. **Accessibility Drawer & Modal Form (TC-PKWT-FRM-001..003)**:
-   - Form pengajuan izin dan lembur dimuat tanpa atribut ARIA modal `[role="dialog"]`. Disarankan peningkatan standar aksesibilitas web.
+Rincian lengkap di `docs/open-questions.md`.
+
+1. **Sapaan waktu Mitra** (`TC-MITRA-BND-001/004/006`):
+   - Aturan bisnis: `00:00–11:59` Morning, `19:00–23:59` Night.
+   - Implementasi: `03:00–11:59` Morning, `20:00–02:59` Night.
+   - Selisih pada `00:00–02:59` dan `19:00–19:59` dicatat sebagai kandidat defect.
+2. **Penyimpangan perilaku izin Mitra (temuan baru 2026-11-29)**:
+   - Klik tombol presensi pada context tanpa izin geolokasi tetap menulis data kehadiran (Clock In tercatat).
+   - Karena itu `TC-MITRA-CLK-001/002` dibuat non-destruktif: memverifikasi status izin dan konsistensi state tanpa klik. Validasi klik penuh memerlukan network mocking (lihat `IMPROVEMENT_PLAN.md` Fase 3).
+3. **Navigasi menu Cuti**:
+   - Awalnya terukur ~20 detik karena test menunggu event `load` yang tertahan resource eksternal.
+   - Setelah navigasi diubah ke `domcontentloaded` dan `clickMenuAndWait()` menambahkan retry klik, NAV-005 selesai ~2 detik. Beban data 170 request cuti tetap menjadi catatan performa aplikasi.
+4. **Zero-height typography**:
+   - `"Have a nice day !"` ada di DOM tetapi tinggi computed 0px; assertion memakai `toBeAttached()`.
+5. **Accessibility**:
+   - Drawer/modal form tidak memiliki `role="dialog"`/ARIA modal.
+6. **Broken avatar**:
+   - Aset `photo user` mengembalikan 404; fallback alt text tetap tampil (`TC-NF-UI-004`).
+
+---
+
+## 7. Sinkronisasi Excel
+
+Sheet `SIT - Aplikasi Karyawan` memuat 59 TC. `Summary Dashboard` memakai formula `COUNTIF` terhadap kolom Status. Perubahan kode terbaru (assertion dinamis, project runner) tidak mengubah ID/nomor test case, sehingga pemetaan ke Excel tetap valid. Detail pemetaan tag ada di `docs/tc-tag-map.md`.

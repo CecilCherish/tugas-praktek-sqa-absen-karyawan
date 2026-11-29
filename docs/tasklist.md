@@ -35,8 +35,8 @@ Format status:
 
 - [x] **Task 2.1 Inisialisasi Project Node.js & Playwright TypeScript** `(2026-11-24)`
   - *Catatan*: `package.json`, `tsconfig.json`, dependensi Playwright (`@playwright/test`, `dotenv`, `typescript`, `@types/node`), browser Chromium, dan struktur folder (`pages/`, `fixtures/`, `utils/`, `tests/auth/`, `tests/pkwt/`, `tests/mitra/`, `tests/visual/`) berhasil diinisialisasi.
-- [x] **Task 2.2 Konfigurasi Playwright & Lingkungan Desktop Chrome** `(2026-11-24)`
-  - *Catatan*: File `playwright.config.ts` dan `utils/env.ts` telah dikonfigurasi dengan integrasi `.env`, viewport Desktop Chrome (1280x720), timeout 45s, tracing 'retain-on-failure', screenshot 'only-on-failure', dan HTML reporting. Validasi listing test berjalan sukses.
+- [x] **Task 2.2 Konfigurasi Playwright & Lingkungan Desktop Chrome** `(2026-11-24, diperbarui 2026-11-29)`
+  - *Catatan*: `playwright.config.ts` memakai `.env` melalui `utils/env.ts` (satu loader), viewport Desktop Chrome 1280x720, timeout 90s, `trace: 'on-first-retry'`, screenshot/video on-failure, dan **6 project** (`setup`, `auth`, `pkwt`, `mitra`, `visual`, `mutating`). `npx tsc --noEmit` dan `npx playwright test --list` berhasil.
 - [x] **Task 2.3 Perancangan Base Page & Page Object Model (POM)** `(2026-11-24)`
   - *Catatan*: `BasePage`, `LoginPage`, `PkwtDashboardPage`, `MitraDashboardPage`, `ResetPasswordPage`, `RegisterPage`, dan barrel export `pages/index.ts` berhasil diimplementasikan dan tervalidasi 100% lulus kompilasi TypeScript (`npx tsc --noEmit`).
 - [x] **Task 2.4 Setup Fixtures (Authentication & Geolocation Context)** `(2026-11-24)`
@@ -62,9 +62,28 @@ Format status:
 
 - [x] **Task 4.1 Eksekusi Test Suite Smoke (`@smoke`)** `(2026-11-24)`
   - *Catatan*: 4 skenario inti smoke testing (TC-AUTH-001, TC-AUTH-002, TC-PKWT-DSH-001, TC-MITRA-DSH-001) berhasil dieksekusi via `npm run test:smoke` dengan hasil 100% Passed (4/4 lolos dalam 5.9s).
-- [x] **Task 4.2 Eksekusi Test Suite Regression (Full Regression 59 TC)** `(2026-11-27)`
-  - *Catatan*: Seluruh 31 TC Engineer 2 lulus (55 passed, 3 flaky passed on retry, 1 failed pada `TC-PKWT-DSH-006` milik Engineer 1 karena data jumlah absen bulan berjalan di akun live berubah).
-- [x] **Task 4.3 Analisis Laporan HTML & Tracing Playwright** `(2026-11-24)`
-  - *Catatan*: Analisis laporan HTML (`playwright-report/index.html`) selesai. Seluruh metrik eksekusi (59 passed, 0 failed, 0 flaky, durasi 1.1 menit, 0 failure traces) serta rincian performa per suite telah didokumentasikan di `docs/execution-report.md`.
+- [x] **Task 4.2 Eksekusi Test Suite Regression (Full Regression 59 TC)** `(2026-11-27, diverifikasi ulang 2026-11-29)`
+  - *Catatan*: Run 2026-11-27 menemukan 1 kegagalan data live (`TC-PKWT-DSH-006`) dan beberapa flaky. Setelah enhancement, dua run 2026-11-29 dengan `--retries=0`: **59 passed (57 TC non-mutating + 2 setup)**, 0 failed, 0 flaky, ~53 detik. 2 TC `@mutating` tidak dijalankan otomatis.
+- [x] **Task 4.3 Analisis Laporan HTML & Tracing Playwright** `(2026-11-24, diperbarui 2026-11-29)`
+  - *Catatan*: Analisis laporan HTML selesai. Metrik terbaru (59 passed = 57 non-mutating + 2 setup, 0 failed, 0 flaky, ~53 detik, tanpa `waitForTimeout`) didokumentasikan di `docs/execution-report.md` beserta akar masalah 4 kegagalan awal dan perbaikannya.
 - [x] **Task 4.4 Finalisasi Dokumentasi Walkthrough & Wrap-up Proyek** `(2026-11-24)`
   - *Catatan*: Dokumentasi teknis komprehensif selesai dibuat di `docs/walkthrough.md`. Dokumen mencakup arsitektur POM, isolasi fixtures, panduan eksekusi CLI, analisis cakupan 59 SIT test case, verifikasi sinkronisasi master Excel (sheet `SIT - Aplikasi Karyawan` dan dynamic formula `Summary Dashboard`), serta dokumentasi temuan defect/anomali. Seluruh 4 fase proyek resmi selesai 100%.
+
+---
+
+## FASE 5: Enhancement Stabilitas & Determinisme (2026-11-29)
+
+- [x] **Task 5.1 Terapkan `storageState` (Login Sekali per Run)**
+  - *Catatan*: `tests/setup/auth.setup.ts` login PKWT & Mitra sekali, menyimpan `playwright/.auth/pkwt.json` dan `mitra.json` (gitignored). Fixture membuat context dari state tersebut dan gagal cepat jika state belum ada. Menghapus login UI berulang di ±46 test.
+- [x] **Task 5.2 Pisahkan Project Non-Mutating dan Mutating**
+  - *Catatan*: 6 project: `setup`, `auth`, `pkwt`, `mitra`, `visual`, `mutating`. `mutating` serial 1 worker dan dikeluarkan dari `npm test`, smoke, dan regression.
+- [x] **Task 5.3 Hapus `waitForTimeout` & Perbaiki Assertion Data Live**
+  - *Catatan*: 9 `waitForTimeout` dihapus/diganti `expect.poll`/`waitForURL`. `TC-PKWT-DSH-002` dan `006` memakai assertion dinamis; `getMetricValue()` melempar error bila ikon tidak ditemukan; `waitForMetrics()` menunggu render.
+- [x] **Task 5.4 Rewrite Test Presensi Mitra agar Tidak False Positive**
+  - *Catatan*: `getPresenceState()` (`morning`/`evening`/`done`/`unknown`) dipakai eksplisit; precondition tak terpenuhi di-`skip` beralasan; `unknown` selalu gagal. Ditemukan bahwa klik presensi saat izin ditolak tetap menulis data, sehingga CLK-001/002 dijadikan non-destruktif.
+- [x] **Task 5.5 Sinkronisasi Dokumentasi dengan Kode**
+  - *Catatan*: README, walkthrough, execution-report, tasklist, tag map, dan collaborator task diperbarui (nama env var, script, URL, struktur, hasil run nyata).
+- [x] **Task 5.6 Verifikasi Anti-Flaky**
+  - *Catatan*: Dua run berturut-turut dengan `--retries=0`: 59/59 passed (57 TC non-mutating + 2 setup), durasi 53.5s dan 52.4s, 0 failed, 0 flaky. `tsc --noEmit` bersih.
+- [ ] **Task 5.7 (Lanjutan) Network Mocking State Presensi Mitra**
+  - *Catatan*: Lihat Fase 3 `IMPROVEMENT_PLAN.md`; diperlukan agar CLK-001/002 dapat memvalidasi klik tanpa memutasi data produksi.

@@ -1,5 +1,7 @@
 # Panduan Tugas Rekan Tim (Engineer 2) & AI Agent
 
+> **Catatan histori (diperbarui 2026-11-29):** dokumen ini mendokumentasikan pembagian tugas awal Engineer 1/Engineer 2. Struktur akhir sudah berevolusi: login memakai `storageState` (`tests/setup/auth.setup.ts`), 59 TC lengkap, dan project Playwright dipisah menjadi `setup`/`auth`/`pkwt`/`mitra`/`visual`/`mutating`. Lihat `README.md` dan `docs/walkthrough.md` untuk kondisi terkini.
+
 Selamat datang di repositori proyek **SIT & Automation Testing Web Absensi Hadir (Dika Hadir)**!
 
 Dokumen ini disusun oleh **Engineer 1** sebagai acuan resmi agar Rekan Tim (**Engineer 2**) atau AI Agent yang mendampingi dapat melanjutkan pengerjaan otomatisasi testing secara jelas, terstruktur, dan selaras dengan arsitektur proyek.
@@ -19,9 +21,9 @@ Engineer 1 telah menyelesaikan seluruh fondasi arsitektur dasar dan 28 Test Case
    - `RegisterPage.ts`
    - Barrel export `pages/index.ts`
 2. **Fixtures & Konfigurasi** di folder `fixtures/` & root:
-   - `fixtures/testFixtures.ts` (menyediakan `loginPage`, `pkwtDashboardPage`, `mitraDashboardPage`, `authenticatedPkwtPage`, `authenticatedMitraPage` dengan pre-set geo & kamera, dan `geoDeniedMitraPage`).
-   - `playwright.config.ts` (Viewport Desktop Chrome 1280x720, timeout 45s, tracing retain-on-failure).
-   - `utils/env.ts` (kredensial akun PKWT & Mitra terintegrasi `.env`).
+   - `fixtures/testFixtures.ts` (menyediakan `loginPage`, `pkwtDashboardPage`, `mitraDashboardPage`, `authenticatedPkwtPage`, `authenticatedMitraPage` dengan pre-set geo & kamera, `geoDeniedMitraPage`, dan `anonymousPage`).
+   - `playwright.config.ts` (Viewport Desktop Chrome 1280x720, timeout 90s, `trace: on-first-retry`, 6 project).
+   - `utils/env.ts` (kredensial akun PKWT & Mitra terintegrasi `.env`; nama variabel `PKWT_EMAIL`, `PKWT_PASSWORD`, `MITRA_EMAIL`, `MITRA_PASSWORD`).
 3. **Dokumen SIT & Perencanaan**:
    - Master Excel: `docs/DOKUMEN_SIT_MAGANG_DIKAHADIR_RAPI.xlsx`
    - Draft Skenario Lengkap: `docs/sit-draft.md`
@@ -43,13 +45,13 @@ Engineer 2 bertanggung jawab mengimplementasikan **4 file test** berikut di fold
 
 ### 📁 File 1: `tests/pkwt/navigation.spec.ts` (9 TC)
 Menguji navigasi menu sidebar dan drawer pada role Karyawan PKWT:
-- **TC-PKWT-NAV-001**: Navigasi menu Absensi (`/apps/absent`)
-- **TC-PKWT-NAV-002**: Navigasi menu Koreksi Absen (`/apps/absent/koreksi-absen`)
-- **TC-PKWT-NAV-003**: Navigasi menu Izin - Terlambat & Pulang Cepat (`/apps/absent/izin`)
-- **TC-PKWT-NAV-004**: Navigasi menu Lembur (`/apps/absent/lembur`)
-- **TC-PKWT-NAV-005**: Navigasi menu Cuti (`/apps/absent/cuti`)
-- **TC-PKWT-NAV-006**: Navigasi menu Sakit (`/apps/absent/sakit`)
-- **TC-PKWT-NAV-007**: Navigasi menu Download Reports (`/apps/absent/download-report`)
+- **TC-PKWT-NAV-001**: Navigasi menu Absensi (`/apps/absent/activity`)
+- **TC-PKWT-NAV-002**: Navigasi menu Koreksi Absen (`/apps/absent/correction`)
+- **TC-PKWT-NAV-003**: Navigasi menu Izin - Terlambat & Pulang Cepat (`/apps/absent/permit`)
+- **TC-PKWT-NAV-004**: Navigasi menu Lembur (`/apps/absent/overtime-client`)
+- **TC-PKWT-NAV-005**: Navigasi menu Cuti (`/apps/absent/leave-client`)
+- **TC-PKWT-NAV-006**: Navigasi menu Sakit (`/apps/absent/sick`)
+- **TC-PKWT-NAV-007**: Navigasi menu Download Reports (`/apps/absent/reports/share_report`)
 - **TC-PKWT-NAV-008**: Navigasi menu Staff (`/apps/absent/staff`)
 - **TC-PKWT-NAV-009**: Navigasi tautan "Selengkapnya" pada riwayat absensi
 
@@ -97,10 +99,9 @@ Saat mengimplementasikan test case, WAJIB merujuk pada:
 3. **Penggunaan Page Object & Fixtures**:
    - Selalu impor fixture kustom:
      ```typescript
-     import { test } from '../../fixtures/testFixtures';
-     import { expect } from '@playwright/test';
+     import { test, expect } from '../../fixtures';
      ```
-   - Gunakan `authenticatedPkwtPage` untuk pengujian PKWT sehingga tidak perlu melakukan login ulang secara manual.
+   - Gunakan `authenticatedPkwtPage` untuk pengujian PKWT sehingga tidak perlu melakukan login ulang secara manual (sesi dimuat dari `storageState` hasil project `setup`).
    - Gunakan `authenticatedMitraPage` untuk pengujian Mitra yang memerlukan izin geolokasi & kamera otomatis.
    - Gunakan method helper di `PkwtDashboardPage` (`pages/PkwtDashboardPage.ts`) dan `MitraDashboardPage` (`pages/MitraDashboardPage.ts`). Jika memerlukan method tambahan, tambahkan secara rapi ke class POM terkait.
 
@@ -116,10 +117,11 @@ Setelah membuat ke-4 file test tersebut:
    npx playwright test tests/mitra/dashboard-greetings.spec.ts
    npx playwright test tests/mitra/presence-clock.spec.ts
    ```
-2. Jalankan full regression suite:
+2. Jalankan full regression suite (non-mutating):
    ```bash
-   npx playwright test
+   npm run test:regression
    ```
 3. **Kriteria Sukses (Definition of Done)**:
-   - Seluruh **59 Test Case** (28 TC milik Engineer 1 + 31 TC milik Engineer 2) berhasil dieksekusi dan **100% Passed**.
-   - Perbarui checklist di `docs/tasklist.md` (Task 3.2, Task 3.3, dan Task 4.2) menjadi `[x]` setelah semua test lulus.
+   - Seluruh **59 Test Case** terimplementasi: 57 non-mutating lulus otomatis, 2 TC `@mutating` dijalankan terpisah saat akun siap.
+   - `npx tsc --noEmit` bersih dan `npx playwright test --retries=0` tidak menghasilkan failed/flaky pada suite non-mutating.
+   - Perbarui checklist di `docs/tasklist.md` (Task 3.2, Task 3.3, Task 4.2, dan Fase 5) menjadi `[x]` setelah semua test lulus.

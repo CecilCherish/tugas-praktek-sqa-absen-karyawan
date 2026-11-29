@@ -3,9 +3,16 @@ import * as path from 'path';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
+function normalizeOrigin(rawUrl: string | undefined): string {
+  const value = rawUrl?.trim() || 'https://magang.dikahadir.com';
+  return value.replace(/\/absen\/login\/?$/, '').replace(/\/+$/, '');
+}
+
+const baseOrigin = normalizeOrigin(process.env.BASE_URL);
+
 export const config = {
-  baseURL: process.env.BASE_URL || 'https://magang.dikahadir.com/absen/login',
-  baseOrigin: (process.env.BASE_URL || 'https://magang.dikahadir.com').replace(/\/absen\/login\/?$/, ''),
+  baseURL: `${baseOrigin}/absen/login`,
+  baseOrigin,
   pkwt: {
     email: process.env.PKWT_EMAIL || '',
     password: process.env.PKWT_PASSWORD || '',

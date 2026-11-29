@@ -51,7 +51,9 @@ export class PkwtDashboardPage extends BasePage {
     const icon = iconMap[metricName];
     return await this.page.evaluate((iconName) => {
       const img = document.querySelector(`img[alt="${iconName}"]`);
-      if (!img) return 0;
+      if (!img) {
+        throw new Error(`Ikon metrik "${iconName}" tidak ditemukan pada dashboard`);
+      }
       let curr: HTMLElement | null = img as HTMLElement;
       while (curr && curr !== document.body) {
         if (curr.innerText && curr.innerText.trim().length > 0) {
@@ -60,8 +62,28 @@ export class PkwtDashboardPage extends BasePage {
         }
         curr = curr.parentElement;
       }
-      return 0;
+      throw new Error(`Nilai metrik "${iconName}" tidak ditemukan pada dashboard`);
     }, icon);
+  }
+
+  async getAllMetricValues(): Promise<Record<'WFO' | 'Cuti' | 'Sakit' | 'WFH' | 'Lembur' | 'Terlambat' | 'Pulang Cepat', number>> {
+    await this.waitForMetrics();
+    const metrics: ('WFO' | 'Cuti' | 'Sakit' | 'WFH' | 'Lembur' | 'Terlambat' | 'Pulang Cepat')[] = [
+      'WFO', 'Cuti', 'Sakit', 'WFH', 'Lembur', 'Terlambat', 'Pulang Cepat',
+    ];
+    const result = {} as Record<typeof metrics[number], number>;
+    for (const metric of metrics) {
+      result[metric] = await this.getMetricValue(metric);
+    }
+    return result;
+  }
+
+  /** Menunggu ketujuh ikon kartu metrik terpasang di DOM sebelum dibaca. */
+  async waitForMetrics(timeout: number = 20000): Promise<void> {
+    const icons = ['wfo', 'leave', 'sick', 'wfh', 'overtime', 'late', 'early_leave'];
+    for (const icon of icons) {
+      await this.page.locator(`img[alt="${icon}"]`).first().waitFor({ state: 'attached', timeout });
+    }
   }
 
   async openMonthPicker() {
@@ -91,8 +113,46 @@ export class PkwtDashboardPage extends BasePage {
   }
 
   async clickMenu(menuName: string) {
+    // Kartu metrik hanya muncul setelah data dashboard selesai dimuat; menunggu
+    // ikon pertama memastikan React sudah selesai hydrate sehingga handler klik
+    // menu sudah terpasang (mencegah klik "hilang" pada server lambat).
+    await this.page.locator('img[alt="wfo"]').first()
+      .waitFor({ state: 'attached', timeout: 15000 })
+      .catch(() => {});
     const menuBtn = this.getMenuButton(menuName);
     await menuBtn.waitFor({ state: 'visible', timeout: 10000 });
     await menuBtn.click();
+  }
+
+  /**
+   * Klik menu lalu tunggu URL target. Klik diulang bila navigasi tidak terjadi
+   * (mis. klik terjadi sebelum hidrasi selesai) atau route sedang lambat.
+   */
+  async clickMenuAndWait(menuName: string, urlPattern: RegExp, timeout: number = 60000) {
+    const menuBtn = this.getMenuButton(menuName);
+    await this.page.locator('img[alt="wfo"]').first()
+      .waitFor({ state: 'attached', timeout: 15000 })
+      .catch(() => {});
+    await menuBtn.waitFor({ state: 'visible', timeout: 10000 });
+
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      if (urlPattern.test(this.page.url())) return;
+
+      await menuBtn.click({ timeout: 10000 }).catch(() => {});
+
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+
+      try {
+        await this.page.waitForURL(urlPattern, { timeout: Math.min(10000, remaining) });
+        return;
+      } catch {
+        // Navigasi belum terjadi; pastikan menu masih terlihat lalu coba lagi.
+        await menuBtn.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+      }
+    }
+
+    await this.page.waitForURL(urlPattern, { timeout: 5000 });
   }
 }

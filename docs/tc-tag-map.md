@@ -68,5 +68,29 @@ Dokumen ini memetakan seluruh 59 Test Case ID ke metadata pengujian otomatisasi 
 | **TC-MITRA-CLK-006** | `@regression`, `@clock`, `@mitra` | No | Yes | Verifikasi tombol presensi dihilangkan |
 | **TC-NF-UI-001** | `@regression`, `@visual` | No | Yes | Layout sempit desktop viewport 1366 & 1920 |
 | **TC-NF-UI-002** | `@regression`, `@visual` | No | Yes | Stabilitas resize jendela 1024px-1920px |
-| **TC-NF-UI-003** | `@regression`, `@visual` | No | Yes | Skalabilitas layout zoom 80%, 100%, 125% |
+| **TC-NF-UI-003** | `@regression`, `@visual` | No | Yes | Scroll vertikal bebas horizontal overflow pada dashboard PKWT |
 | **TC-NF-UI-004** | `@regression`, `@visual` | No | Yes | Verifikasi cacat tampilan foto profil 404 |
+
+---
+
+## Catatan Implementasi (2026-11-29)
+
+### Pemetaan project runner
+
+| Project | File | Perilaku |
+|---|---|---|
+| `setup` | `tests/setup/auth.setup.ts` | Login PKWT & Mitra, tulis `playwright/.auth/*.json` |
+| `auth` | `tests/auth/**` | Publik + security; fixture auth memakai context sendiri |
+| `pkwt` | `tests/pkwt/**` | Non-mutating |
+| `mitra` | `tests/mitra/**` kecuali `@mutating` | Non-mutating |
+| `visual` | `tests/visual/**` | Non-mutating |
+| `mutating` | `tests/mitra/**` dengan `@mutating` | Serial, 1 worker |
+
+### Catatan per test case
+
+- **TC-PKWT-DSH-002 / DSH-006**: assertion diubah menjadi dinamis (rentang `0..jumlah hari`), tidak lagi memakai angka absolut.
+- **TC-MITRA-CLK-001 / CLK-002**: tidak mengklik tombol presensi. Eksplorasi 2026-11-29 membuktikan klik pada context izin ditolak tetap menulis data kehadiran; validasi klik menunggu network mocking.
+- **TC-MITRA-CLK-003 / CLK-005**: `@mutating`, hanya berjalan via `npm run test:mutating`; precondition state diperiksa dan di-`skip` bila tidak sesuai.
+- **TC-MITRA-CLK-004 / CLK-006**: memakai `getPresenceState()`; state `unknown` dianggap gagal.
+- **TC-PKWT-NAV-002..006**: `clickMenuAndWait()` menunggu metrik ter-render, mengulang klik bila navigasi belum terjadi, dan memakai `domcontentloaded`. Ini mengatasi klik yang hilang sebelum hidrasi React.
+- **TC-NF-UI-001 / 002**: memakai fixture `anonymousPage` (context tanpa sesi) karena menguji halaman login.

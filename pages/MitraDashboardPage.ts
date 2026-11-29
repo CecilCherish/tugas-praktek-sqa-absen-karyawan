@@ -78,6 +78,27 @@ export class MitraDashboardPage extends BasePage {
     return await this.presensiBtn.isVisible();
   }
 
+  /**
+   * Menentukan state mesin presensi harian Mitra:
+   * - `morning`: tombol "Kegiatan Pagi" (belum clock in)
+   * - `evening`: tombol "Kegiatan Sore" (sudah clock in, belum clock out)
+   * - `done`: kedua laporan terisi dan tombol presensi hilang
+   * - `unknown`: state tidak dapat dikenali (indikasi defect/UI berubah)
+   */
+  async getPresenceState(): Promise<'morning' | 'evening' | 'done' | 'unknown'> {
+    const buttonText = await this.getPresensiButtonText();
+    if (buttonText && /Kegiatan Pagi/i.test(buttonText)) return 'morning';
+    if (buttonText && /Kegiatan Sore/i.test(buttonText)) return 'evening';
+
+    const morningText = (await this.getMorningReportText()).trim();
+    const eveningText = (await this.getEveningReportText()).trim();
+    const hasMorning = morningText.length > 0 && morningText !== '-';
+    const hasEvening = eveningText.length > 0 && eveningText !== '-';
+
+    if (hasMorning && hasEvening) return 'done';
+    return 'unknown';
+  }
+
   async clickPresensiButton() {
     await this.presensiBtn.click();
   }

@@ -1,4 +1,6 @@
 import { test as base, Page, expect } from '@playwright/test';
+import fs from 'fs';
+import path from 'path';
 import {
   LoginPage,
   PkwtDashboardPage,
@@ -6,7 +8,25 @@ import {
   ResetPasswordPage,
   RegisterPage,
 } from '../pages';
-import { config } from '../utils/env';
+
+const AUTH_DIR = path.resolve(__dirname, '../playwright/.auth');
+const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
+
+/**
+ * Mengembalikan path storageState hasil project `setup`.
+ * Gagal cepat dengan pesan yang jelas jika file belum dibuat, agar
+ * test tidak diam-diam melakukan login ulang atau berjalan tanpa sesi.
+ */
+export function authStatePath(role: 'pkwt' | 'mitra'): string {
+  const file = path.join(AUTH_DIR, `${role}.json`);
+  if (!fs.existsSync(file)) {
+    throw new Error(
+      `storageState "${role}" tidak ditemukan di ${file}. ` +
+        'Jalankan dulu: npx playwright test --project=setup',
+    );
+  }
+  return file;
+}
 
 // Type definitions for our custom fixtures
 type CustomFixtures = {
@@ -15,59 +35,56 @@ type CustomFixtures = {
   mitraDashboardPage: MitraDashboardPage;
   resetPasswordPage: ResetPasswordPage;
   registerPage: RegisterPage;
+  anonymousPage: Page;
   authenticatedPkwtPage: Page;
   authenticatedMitraPage: Page;
   geoDeniedMitraPage: Page;
 };
 
 export const test = base.extend<CustomFixtures>({
+  anonymousPage: async ({ browser }, use) => {
+    // Context bersih tanpa cookie/sesi, dipakai test yang memang menguji halaman publik.
+    const context = await browser.newContext({
+      viewport: DEFAULT_VIEWPORT,
+      storageState: { cookies: [], origins: [] },
+    });
+    const page = await context.newPage();
+    await use(page);
+    await context.close();
+  },
+
   loginPage: async ({ page }, use) => {
-    const loginPage = new LoginPage(page);
-    await use(loginPage);
-  },
-
-  pkwtDashboardPage: async ({ page }, use) => {
-    const pkwtDashboardPage = new PkwtDashboardPage(page);
-    await use(pkwtDashboardPage);
-  },
-
-  mitraDashboardPage: async ({ page }, use) => {
-    const mitraDashboardPage = new MitraDashboardPage(page);
-    await use(mitraDashboardPage);
+    await use(new LoginPage(page));
   },
 
   resetPasswordPage: async ({ page }, use) => {
-    const resetPasswordPage = new ResetPasswordPage(page);
-    await use(resetPasswordPage);
+    await use(new ResetPasswordPage(page));
   },
 
   registerPage: async ({ page }, use) => {
-    const registerPage = new RegisterPage(page);
-    await use(registerPage);
+    await use(new RegisterPage(page));
   },
 
-  authenticatedPkwtPage: async ({ page }, use) => {
-    const loginPage = new LoginPage(page);
-    await loginPage.goto();
-    await loginPage.login(config.pkwt.email, config.pkwt.password);
-    await page.waitForURL(/\/apps\/absent\/?$/, { timeout: 25000 });
-    await expect(page.locator('p:has-text("Hai,")')).toBeVisible({ timeout: 15000 });
+  authenticatedPkwtPage: async ({ browser }, use) => {
+    const context = await browser.newContext({
+      viewport: DEFAULT_VIEWPORT,
+      storageState: authStatePath('pkwt'),
+    });
+    const page = await context.newPage();
+    await page.goto('/apps/absent', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('p:has-text("Hai,")')).toBeVisible({ timeout: 20000 });
     await use(page);
+    await context.close();
   },
 
   authenticatedMitraPage: async ({ browser }, use) => {
     const context = await browser.newContext({
-      viewport: { width: 1280, height: 720 },
+      viewport: DEFAULT_VIEWPORT,
+      storageState: authStatePath('mitra'),
       permissions: ['geolocation', 'camera'],
-      geolocation: { latitude: -6.2088, longitude: 106.8456 }, // Central Jakarta coordinates
+      geolocation: { latitude: -6.2088, longitude: 106.8456 },
     });
     const page = await context.newPage();
-    const loginPage = new LoginPage(page);
-    await loginPage.goto();
-    await Promise.all([
-      page.waitForResponse(res => res.url().includes('/api/login') && res.status() === 200).catch(() => {}),
-      loginPage.login(config.mitra.email, config.mitra.password),
-    ]);
     await page.goto('/apps/absent/mitra', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('p:has-text("Hai,")')).toBeVisible({ timeout: 20000 });
     await use(page);
@@ -75,21 +92,25 @@ export const test = base.extend<CustomFixtures>({
   },
 
   geoDeniedMitraPage: async ({ browser }, use) => {
-    // Context with geolocation explicitly cleared/denied
+    // Sesi valid, tetapi izin geolokasi & kamera sengaja tidak diberikan.
     const context = await browser.newContext({
-      viewport: { width: 1280, height: 720 },
+      viewport: DEFAULT_VIEWPORT,
+      storageState: authStatePath('mitra'),
       permissions: [],
     });
     const page = await context.newPage();
-    const loginPage = new LoginPage(page);
-    await loginPage.goto();
-    await Promise.all([
-      page.waitForResponse(res => res.url().includes('/api/login') && res.status() === 200).catch(() => {}),
-      loginPage.login(config.mitra.email, config.mitra.password),
-    ]);
     await page.goto('/apps/absent/mitra', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('p:has-text("Hai,")')).toBeVisible({ timeout: 20000 });
     await use(page);
     await context.close();
+  },
+
+  pkwtDashboardPage: async ({ authenticatedPkwtPage }, use) => {
+    await use(new PkwtDashboardPage(authenticatedPkwtPage));
+  },
+
+  mitraDashboardPage: async ({ authenticatedMitraPage }, use) => {
+    await use(new MitraDashboardPage(authenticatedMitraPage));
   },
 });
 

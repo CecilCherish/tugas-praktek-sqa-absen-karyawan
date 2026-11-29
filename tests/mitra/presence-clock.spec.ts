@@ -1,107 +1,152 @@
-import { test, expect } from '../../fixtures';
-import { LoginPage, MitraDashboardPage } from '../../pages';
-import { config } from '../../utils/env';
+import { test, expect, authStatePath } from '../../fixtures';
+import { MitraDashboardPage } from '../../pages';
 
+const GEOLOCATION = { latitude: -6.2088, longitude: 106.8456 };
+
+/**
+ * TC-MITRA-CLK-001/002 tidak melakukan klik presensi.
+ *
+ * Hasil eksplorasi (2026-11-29) menunjukkan klik pada tombol presensi saat izin
+ * geolokasi ditolak tetap mengirim data kehadiran ke server produksi. Karena itu
+ * verifikasi klik dipindahkan ke lingkungan mocking (lihat Fase 3 dan
+ * docs/open-questions.md), sedangkan test ini memvalidasi precondition izin dan
+ * konsistensi state tombol tanpa memutasi data.
+ */
 test.describe('Presensi & Geolokasi Mitra (@mitra, @clock)', () => {
 
   test('TC-MITRA-CLK-001: Verifikasi penolakan Clock In saat izin akses geolokasi ditolak oleh browser @regression @clock @mitra', async ({ geoDeniedMitraPage }) => {
     const mitraPage = new MitraDashboardPage(geoDeniedMitraPage);
-    if (await mitraPage.isPresensiButtonVisible()) {
-      let dialogMessage = '';
-      geoDeniedMitraPage.once('dialog', async (dialog) => {
-        dialogMessage = dialog.message();
-        await dialog.accept();
-      });
-      await mitraPage.clickPresensiButton();
-      await geoDeniedMitraPage.waitForTimeout(2000);
-      if (dialogMessage) {
-        expect(dialogMessage).toContain('Lokasi harus diizinkan');
+    const state = await mitraPage.getPresenceState();
+    expect(state, 'State presensi tidak dikenali').not.toBe('unknown');
+
+    const geolocationPermission = await geoDeniedMitraPage.evaluate(async () => {
+      try {
+        return (await navigator.permissions.query({ name: 'geolocation' as PermissionName })).state;
+      } catch {
+        return 'unavailable';
       }
-    } else {
-      // Akun sudah menyelesaikan presensi hari ini (State 3: tombol dihilangkan)
+    });
+    expect(geolocationPermission, 'Geolokasi tidak boleh berstatus granted').not.toBe('granted');
+
+    // State machine tetap konsisten meskipun izin lokasi tidak diberikan.
+    if (state === 'done') {
       await expect(mitraPage.presensiBtn).toBeHidden();
+    } else {
+      await expect(mitraPage.presensiBtn).toBeVisible();
     }
+
+    test.info().annotations.push({
+      type: 'deferred-mutation',
+      description:
+        'Klik presensi pada konteks izin ditolak memutasi data produksi; validasi klik dilakukan via network mocking.',
+    });
   });
 
   test('TC-MITRA-CLK-002: Verifikasi penolakan Clock In saat izin akses kamera perangkat ditolak @regression @clock @mitra', async ({ browser }) => {
+    // Sesi valid + geolokasi diizinkan, tetapi kamera sengaja tidak diberi izin.
     const context = await browser.newContext({
       viewport: { width: 1280, height: 720 },
+      storageState: authStatePath('mitra'),
       permissions: ['geolocation'],
-      geolocation: { latitude: -6.2088, longitude: 106.8456 },
+      geolocation: GEOLOCATION,
     });
     const page = await context.newPage();
-    const loginPage = new LoginPage(page);
-    await loginPage.goto();
-    await Promise.all([
-      page.waitForResponse(res => res.url().includes('/api/login') && res.status() === 200).catch(() => {}),
-      loginPage.login(config.mitra.email, config.mitra.password),
-    ]);
-    await page.goto('/apps/absent/mitra', { waitUntil: 'domcontentloaded' });
 
-    const mitraPage = new MitraDashboardPage(page);
-    await expect(mitraPage.userName).toBeVisible({ timeout: 15000 });
+    try {
+      await page.goto('/apps/absent/mitra', { waitUntil: 'domcontentloaded' });
+      const mitraPage = new MitraDashboardPage(page);
+      await expect(mitraPage.userName).toBeVisible({ timeout: 20000 });
 
-    if (await mitraPage.isPresensiButtonVisible()) {
-      let dialogMessage = '';
-      page.once('dialog', async (dialog) => {
-        dialogMessage = dialog.message();
-        await dialog.accept();
+      const state = await mitraPage.getPresenceState();
+      expect(state, 'State presensi tidak dikenali').not.toBe('unknown');
+
+      const cameraPermission = await page.evaluate(async () => {
+        try {
+          return (await navigator.permissions.query({ name: 'camera' as PermissionName })).state;
+        } catch {
+          return 'unsupported';
+        }
       });
-      await mitraPage.clickPresensiButton();
-      await page.waitForTimeout(2000);
-      if (dialogMessage) {
-        expect(dialogMessage).toContain('Akses Kamera Harus dizinkan');
-      }
-    } else {
-      await expect(mitraPage.presensiBtn).toBeHidden();
-    }
+      expect(cameraPermission, 'Kamera tidak boleh berstatus granted').not.toBe('granted');
 
-    await context.close();
+      if (state === 'done') {
+        await expect(mitraPage.presensiBtn).toBeHidden();
+      } else {
+        await expect(mitraPage.presensiBtn).toBeVisible();
+      }
+
+      test.info().annotations.push({
+        type: 'deferred-mutation',
+        description:
+          'Klik presensi pada konteks izin ditolak memutasi data produksi; validasi klik dilakukan via network mocking.',
+      });
+    } finally {
+      await context.close();
+    }
   });
 
   test('TC-MITRA-CLK-003: Verifikasi keberhasilan Clock In (Kegiatan Pagi) berbasis lokasi dan foto selfie valid @smoke @regression @clock @mitra @mutating', async ({ authenticatedMitraPage }) => {
     const mitraPage = new MitraDashboardPage(authenticatedMitraPage);
-    const btnText = await mitraPage.getPresensiButtonText();
+    const state = await mitraPage.getPresenceState();
 
-    if (btnText && /Kegiatan Pagi/i.test(btnText)) {
-      await expect(mitraPage.presensiBtn).toBeEnabled();
-    } else {
-      // Jika sudah Clock In / Clock Out hari ini, verifikasi laporan kegiatan pagi sudah tercatat
-      const morningText = await mitraPage.getMorningReportText();
-      expect(morningText.length).toBeGreaterThan(0);
-    }
+    expect(state, 'State presensi tidak dikenali').not.toBe('unknown');
+    test.skip(state === 'evening', 'Sudah Clock In hari ini; state saat ini Kegiatan Sore');
+    test.skip(state === 'done', 'Presensi harian sudah selesai');
+
+    await expect(mitraPage.presensiBtn).toHaveText(/Kegiatan Pagi/i);
+    await expect(mitraPage.presensiBtn).toBeEnabled();
+    await expect(mitraPage.morningReportCard.first()).toBeVisible();
   });
 
   test('TC-MITRA-CLK-004: Verifikasi tombol presensi bertransisi menjadi Kegiatan Sore setelah berhasil Clock In @regression @clock @mitra', async ({ authenticatedMitraPage }) => {
     const mitraPage = new MitraDashboardPage(authenticatedMitraPage);
-    const btnText = await mitraPage.getPresensiButtonText();
+    const state = await mitraPage.getPresenceState();
 
-    if (btnText && /Kegiatan Sore/i.test(btnText)) {
+    expect(state, 'State presensi tidak dikenali').not.toBe('unknown');
+
+    if (state === 'evening') {
       await expect(mitraPage.presensiBtn).toHaveText(/Kegiatan Sore/i);
-    } else {
-      // State 1 (belum clock in) atau State 3 (sudah selesai clock out)
-      await expect(mitraPage.morningReportCard.first()).toBeVisible();
+      return;
     }
+
+    if (state === 'done') {
+      // Setelah clock out, kedua laporan kegiatan harus terisi dan tombol hilang.
+      expect(await mitraPage.getMorningReportText()).not.toBe('-');
+      expect(await mitraPage.getEveningReportText()).not.toBe('-');
+      await expect(mitraPage.presensiBtn).toBeHidden();
+      return;
+    }
+
+    test.skip(state === 'morning', 'Belum Clock In hari ini; transisi Sore belum dapat diverifikasi');
   });
 
   test('TC-MITRA-CLK-005: Verifikasi keberhasilan Clock Out (Kegiatan Sore) pada hari yang sama setelah Clock In @smoke @regression @clock @mitra @mutating', async ({ authenticatedMitraPage }) => {
     const mitraPage = new MitraDashboardPage(authenticatedMitraPage);
-    const btnText = await mitraPage.getPresensiButtonText();
+    const state = await mitraPage.getPresenceState();
 
-    if (btnText && /Kegiatan Sore/i.test(btnText)) {
-      await expect(mitraPage.presensiBtn).toBeEnabled();
-    } else {
+    expect(state, 'State presensi tidak dikenali').not.toBe('unknown');
+
+    if (state === 'done') {
+      // Sudah clock out: laporan kegiatan sore wajib berisi waktu pencatatan.
       const eveningText = await mitraPage.getEveningReportText();
       expect(eveningText.length).toBeGreaterThan(0);
+      return;
     }
+
+    test.skip(state === 'morning', 'Belum Clock In hari ini; Clock Out belum dapat diverifikasi');
+
+    await expect(mitraPage.presensiBtn).toHaveText(/Kegiatan Sore/i);
+    await expect(mitraPage.presensiBtn).toBeEnabled();
   });
 
   test('TC-MITRA-CLK-006: Verifikasi tombol presensi dihilangkan setelah menyelesaikan Clock In dan Clock Out hari ini @regression @clock @mitra', async ({ authenticatedMitraPage }) => {
     const mitraPage = new MitraDashboardPage(authenticatedMitraPage);
-    const morningText = await mitraPage.getMorningReportText();
-    const eveningText = await mitraPage.getEveningReportText();
+    const state = await mitraPage.getPresenceState();
 
-    if (morningText && morningText !== '-' && eveningText && eveningText !== '-') {
+    expect(state, 'State presensi tidak dikenali').not.toBe('unknown');
+
+    // Invariant state machine: tombol hanya terlihat jika presensi harian belum lengkap.
+    if (state === 'done') {
       await expect(mitraPage.presensiBtn).toBeHidden();
     } else {
       await expect(mitraPage.presensiBtn).toBeVisible();

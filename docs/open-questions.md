@@ -59,3 +59,31 @@ Dokumen ini mencatat hal-hal yang tidak jelas, perilaku yang ambigu, atau pertan
 ### Catatan Bug UI / Broken Assets (Catatan User):
 - **Temuan**: Terdapat bug tampilan di mana aset gambar (seperti foto profil user dan foto check-in) gagal dimuat (HTTP 404 pada network asset), sehingga hanya menampilkan fallback placeholder berupa logo icon foto dan teks nama/alt gambar ("photo user" atau "Photo Check In").
 - **Dampak pada SIT**: TC-NF-UI-004 dijadikan sebagai test penanganan defect dengan tipe Negative.
+
+---
+
+## Temuan Tambahan Hasil Eksekusi Enhancement (2026-11-29)
+
+### Q9: Perilaku Presensi Saat Izin Geolokasi/Kamera Ditolak
+- **Hasil observasi**:
+  1. Context browser tanpa izin geolokasi (`permissions: []`) tetap dapat menekan tombol presensi.
+  2. Setelah klik, aplikasi menampilkan status `LOADING...` lalu **mencatat Clock In** (contoh: `2026-11-29, 11:11`) dan menambah `Jumlah Kegiatan Bulan ini`.
+  3. Tidak ada dialog/alert `"Lokasi harus diizinkan"` maupun `"Akses Kamera Harus dizinkan"` yang teramati dalam 8 detik.
+- **Dampak pada SIT**:
+  - `TC-MITRA-CLK-001` dan `TC-MITRA-CLK-002` diubah menjadi verifikasi non-destruktif: memeriksa status izin browser dan konsistensi state tombol **tanpa klik**.
+  - Validasi klik penuh dipindahkan ke rencana mocking (`IMPROVEMENT_PLAN.md` P2).
+- **Pertanyaan untuk Product Owner**:
+  1. Apakah penolakan izin seharusnya memblokir presensi di sisi klien, server, atau keduanya?
+  2. Apakah status `LOADING...` yang berkelanjutan adalah perilaku yang diharapkan?
+  3. Apakah ada validasi jarak/geofence yang tidak dijalankan pada akun uji?
+
+### Q10: Performa Navigasi Menu Cuti
+- **Hasil observasi**: Halaman Cuti memuat 170 data request. Pada pengukuran awal, test terlihat memerlukan ~20–22 detik karena menunggu event `load`.
+- **Resolusi pengujian**: Navigator diubah ke `domcontentloaded` dan menu diklik dengan retry (`clickMenuAndWait`); NAV-005 kini selesai ~2 detik.
+- **Catatan performa aplikasi**: Volume 170 request tetap membebani server/browser. Rekomendasi: pagination/lazy loading atau endpoint ringkasan terpisah.
+
+### Catatan Teknis: Hydration Menu Dashboard
+- Item menu dirender sebagai `<a>` tanpa atribut `href` dengan handler Next.js. Klik yang terjadi sebelum React selesai hydrate dapat tidak menghasilkan navigasi.
+- **Mitigasi test**: `PkwtDashboardPage.clickMenu()` menunggu kartu metrik terpasang lebih dulu sebagai indikator data/hydration selesai.
+- **Rekomendasi frontend**: gunakan `next/link` dengan `href` valid agar navigasi tetap bekerja sebelum/ketika JS gagal.
+

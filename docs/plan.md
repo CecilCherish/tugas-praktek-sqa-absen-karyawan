@@ -35,8 +35,8 @@ Proses pengujian mencakup 2 role utama: **Karyawan PKWT** dan **Karyawan Mitra**
 1. **Pendekatan Faktual**:
    - Tidak ada asumsi terhadap selector atau business rules. Semua pengujian didasarkan pada catatan observasi nyata di `docs/exploration.md`.
 2. **Viewport & Device**:
-   - Google Chrome Stable (`channel: 'chrome'`), mode default headless.
-   - Viewport desktop standar (1366x768 dan 1920x1080), interaksi berbasis klik mouse standar.
+   - Google Chrome Stable (channel `chromium` bawaan Playwright), mode default headless.
+   - Viewport default 1280×720; pengujian resize mencakup 1024×768, 1280×720, 1920×1080, interaksi berbasis klik mouse standar.
 3. **Penanganan Lokasi (Geolocation)**:
    - Pengaturan izin lokasi (`geolocation`, `permissions`) dikelola via Playwright Browser Context fixtures, bukan hardcoded pada skrip test.
 4. **Strategi Eksekusi Test**:
@@ -48,48 +48,59 @@ Proses pengujian mencakup 2 role utama: **Karyawan PKWT** dan **Karyawan Mitra**
 ---
 
 ## 4. Struktur Proyek
+
+> Struktur di bawah adalah kondisi final setelah enhancement 2026-11-29. Rencana awal di `src/` tidak dipakai; implementasi memakai layout flat di root agar sederhana.
+
 ```text
-absensi-dikahadir-app/
+tugas-praktek-sqa-absen-karyawan/
 ├── .env.example
-├── .env                      # Disiapkan user (diabaikan git)
+├── .env                      # Kredensial lokal (gitignored)
 ├── .gitignore
 ├── package.json
 ├── tsconfig.json
-├── playwright.config.ts
+├── playwright.config.ts      # 6 project: setup/auth/pkwt/mitra/visual/mutating
+├── README.md
+├── IMPROVEMENT_PLAN.md
 ├── docs/
-│   ├── plan.md               # Master plan (dokumen ini)
-│   ├── tasklist.md           # Pelacak checklist pengerjaan
-│   ├── exploration.md        # Catatan detail hasil eksplorasi browser
-│   ├── open-questions.md     # Pertanyaan terbuka / aturan bisnis
-│   ├── xlsx-format-analysis.md # Analisis format target sheet XLSX
-│   ├── sit-draft.md          # Draft test case sebelum commit ke Excel
-│   ├── tc-tag-map.md         # Pemetaan tag dan atribut test
-│   ├── _backup/              # Direktori backup file XLSX sebelum modifikasi
+│   ├── plan.md
+│   ├── tasklist.md
+│   ├── exploration.md
+│   ├── open-questions.md
+│   ├── xlsx-format-analysis.md
+│   ├── sit-draft.md
+│   ├── tc-tag-map.md
+│   ├── walkthrough.md
+│   ├── execution-report.md
+│   ├── COLLABORATOR_TASK.md
 │   └── DOKUMEN_SIT_MAGANG_DIKAHADIR_RAPI.xlsx
-├── src/
-│   ├── config/               # Environment & global configs
-│   ├── fixtures/             # Custom test fixtures (auth, geolocation context)
-│   ├── pages/                # Page Object Model (POM)
-│   │   ├── base.page.ts
-│   │   ├── login.page.ts
-│   │   ├── pkwt-dashboard.page.ts
-│   │   └── mitra-dashboard.page.ts
-│   ├── data/                 # Test data & constants
-│   └── utils/                # Helper functions & custom assertions
-└── tests/
-    ├── auth/                 # Test suite autentikasi
-    ├── pkwt/                 # Test suite role PKWT
-    ├── mitra/                # Test suite role Mitra
-    └── visual/               # Test layout mobile-mirroring & responsivitas desktop
+├── fixtures/
+│   └── testFixtures.ts       # POM + auth context + geo context + anonymousPage
+├── pages/
+│   ├── BasePage.ts
+│   ├── LoginPage.ts
+│   ├── PkwtDashboardPage.ts
+│   ├── MitraDashboardPage.ts
+│   ├── ResetPasswordPage.ts
+│   ├── RegisterPage.ts
+│   └── index.ts
+├── tests/
+│   ├── setup/auth.setup.ts   # Login 1x, simpan storageState
+│   ├── auth/                 # auth.spec.ts + security.spec.ts
+│   ├── pkwt/                 # dashboard, navigation, submission-forms
+│   ├── mitra/                # dashboard-greetings, presence-clock
+│   └── visual/               # layout-desktop
+└── utils/
+    ├── env.ts
+    └── helpers.ts
 ```
 
 ---
 
 ## 5. Daftar Fase Proyek
 
-### Fase 1: Fondasi SIT (Fase Aktif)
+### Fase 1: Fondasi SIT (Selesai)
 - **Task 1.0**: Preflight check verifikasi tool browser/MCP dan akses halaman login (Selesai).
-- **Task 1.1**: Penyusunan `docs/plan.md`, `docs/tasklist.md`, serta konfigurasi environment `.env` (Sedang berjalan).
+- **Task 1.1**: Penyusunan `docs/plan.md`, `docs/tasklist.md`, serta konfigurasi environment `.env` (Selesai).
 - **Task 1.2**: Analisis struktur format, metadata, dan styling spreadsheet ke `docs/xlsx-format-analysis.md`.
 - **Task 1.3**: Eksplorasi browser pada halaman login (validasi form, hide/show password, link bantuan).
 - **Task 1.4**: Eksplorasi browser pada dashboard dan menu Karyawan PKWT (read-only).

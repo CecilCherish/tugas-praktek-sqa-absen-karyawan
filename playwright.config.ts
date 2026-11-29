@@ -1,15 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
-import * as dotenv from 'dotenv';
-import * as path from 'path';
+import { config } from './utils/env';
 
-// Load environment variables from .env file
-dotenv.config({ path: path.resolve(__dirname, '.env') });
+// BASE_URL boleh berupa origin maupun URL login lengkap; baseOrigin menormalkannya.
+const BASE_URL = config.baseOrigin;
 
-const BASE_URL = process.env.BASE_URL 
-  ? (process.env.BASE_URL.includes('/absen/login') 
-      ? process.env.BASE_URL.replace(/\/absen\/login\/?$/, '') 
-      : process.env.BASE_URL)
-  : 'https://magang.dikahadir.com';
+const desktopChrome = {
+  ...devices['Desktop Chrome'],
+  viewport: { width: 1280, height: 720 },
+};
 
 export default defineConfig({
   testDir: './tests',
@@ -27,7 +25,7 @@ export default defineConfig({
   ],
   use: {
     baseURL: BASE_URL,
-    trace: 'retain-on-failure',
+    trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
     viewport: { width: 1280, height: 720 },
@@ -36,12 +34,47 @@ export default defineConfig({
     navigationTimeout: 60000,
   },
   projects: [
+    // Login sekali per eksekusi, lalu simpan cookie/session ke playwright/.auth/*.json
     {
-      name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1280, height: 720 },
-      },
+      name: 'setup',
+      testMatch: /tests[\\/]setup[\\/].*\.setup\.ts/,
+    },
+    // Test publik: tidak memakai sesi tersimpan.
+    {
+      name: 'auth',
+      testMatch: /tests[\\/]auth[\\/].*\.spec\.ts/,
+      dependencies: ['setup'],
+      use: { ...desktopChrome },
+    },
+    {
+      name: 'pkwt',
+      testMatch: /tests[\\/]pkwt[\\/].*\.spec\.ts/,
+      dependencies: ['setup'],
+      use: { ...desktopChrome },
+    },
+    // Test Mitra non-mutating; sesi & izin lokasi diatur di fixture.
+    {
+      name: 'mitra',
+      testMatch: /tests[\\/]mitra[\\/].*\.spec\.ts/,
+      grepInvert: /@mutating/,
+      dependencies: ['setup'],
+      use: { ...desktopChrome },
+    },
+    {
+      name: 'visual',
+      testMatch: /tests[\\/]visual[\\/].*\.spec\.ts/,
+      dependencies: ['setup'],
+      use: { ...desktopChrome },
+    },
+    // Aksi yang mengubah data produksi: selalu serial, 1 worker, tidak ikut smoke/regression.
+    {
+      name: 'mutating',
+      testMatch: /tests[\\/]mitra[\\/].*\.spec\.ts/,
+      grep: /@mutating/,
+      fullyParallel: false,
+      workers: 1,
+      dependencies: ['setup'],
+      use: { ...desktopChrome },
     },
   ],
 });
